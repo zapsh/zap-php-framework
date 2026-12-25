@@ -463,17 +463,28 @@ class Language
      */
     protected static function readLanguageFile(string $path, string $language, string $name): ?array
     {
+        if (!preg_match('/^[a-zA-Z0-9_-]{1,64}$/', $language)
+            || !preg_match('/^[a-zA-Z0-9_-]{1,64}$/', $name)) {
+            return null;
+        }
+        $baseDir = realpath($path);
+        if ($baseDir === false) {
+            return null;
+        }
+
         $phpFile = $path . "/{$language}/{$name}.php";
-        if (is_file($phpFile)) {
-            $_LANG = include $phpFile;
+        $realPhp = realpath($phpFile);
+        if ($realPhp !== false && str_starts_with($realPhp, $baseDir . DIRECTORY_SEPARATOR)) {
+            $_LANG = include $realPhp;
             if (is_array($_LANG)) {
                 return $_LANG;
             }
         }
 
         $jsonFile = $path . "/{$language}/{$name}.json";
-        if (is_file($jsonFile)) {
-            $jsonData = json_decode((string) file_get_contents($jsonFile), true);
+        $realJson = realpath($jsonFile);
+        if ($realJson !== false && str_starts_with($realJson, $baseDir . DIRECTORY_SEPARATOR)) {
+            $jsonData = json_decode((string) file_get_contents($realJson), true);
             if (is_array($jsonData)) {
                 return $jsonData;
             }

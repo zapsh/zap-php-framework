@@ -28,15 +28,12 @@ class RuleFactory
      */
     public function make($ruleName, $validator)
     {
-        if (isset($this->instanceRules[$ruleName])) {
-            return $this->instanceRules[$ruleName];
-        }
-
+        // 规则实例持有 $validator 引用，不能跨 Validator 复用，
+        // 否则 Confirmed/Same/RequiredWith 会读取到上一次校验的数据源。
         foreach ($this->rulesNamespaces as $namespace) {
             try {
                 $name = $namespace . '\\' . ucfirst(str_replace(' ', '', ucwords(str_replace(['-', '_'], ' ', $ruleName))));
-                $this->instanceRules[$ruleName] = $this->createRule($name, ['validator' => $validator]);
-                return $this->instanceRules[$ruleName];
+                return $this->createRule($name, ['validator' => $validator]);
             } catch (ReflectionException $exception) {
                 continue;
             }

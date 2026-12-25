@@ -41,7 +41,10 @@ class Response
         array $headers = []
     ) {
         if (is_array($content)) {
-            $this->content = json_encode($content, JSON_UNESCAPED_UNICODE);
+            $encoded = json_encode($content, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            $this->content = $encoded !== false
+                ? $encoded
+                : '{"code":500,"msg":"JSON encode failed"}';
             $this->headers['Content-Type'] = 'application/json; charset=utf-8';
         } else {
             $this->content = (string)$content;
@@ -126,12 +129,13 @@ class Response
      */
     protected static function isSameOrigin(string $url): bool
     {
-        if ($url === '') {
+        $url = trim($url);
+        if ($url === '' || preg_match('/[\r\n\0]/', $url)) {
             return false;
         }
 
-        // 站内相对路径（'//host/path' 属于协议相对 URL，需排除）
-        if ($url[0] === '/' && ($url[1] ?? '') !== '/') {
+        // 站内相对路径（'//host/path' 与 '/\host' 属于协议相对 URL，需排除）
+        if ($url[0] === '/' && ($url[1] ?? '') !== '/' && ($url[1] ?? '') !== '\\') {
             return true;
         }
 
@@ -140,12 +144,26 @@ class Response
             return true;
         }
 
-        $host = parse_url($url, PHP_URL_HOST);
-        if ($host === null || $host === false || $host === '') {
-            return true; // 非绝对 URL
+        $parts = parse_url($url);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+            return false;
+        }
+        $scheme = strtolower($parts['scheme']);
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return false;
         }
 
-        return strtolower($host) === strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+        $requestScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $requestHost   = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+        $requestParts  = parse_url('http://' . $requestHost);
+        $requestParts  = is_array($requestParts) ? $requestParts : [];
+        $host          = strtolower($parts['host']);
+        $hostPort      = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        $reqPort       = (int) ($requestParts['port'] ?? ($requestScheme === 'https' ? 443 : 80));
+
+        return $scheme === $requestScheme
+            && $host === strtolower((string) ($requestParts['host'] ?? ''))
+            && $hostPort === $reqPort;
     }
 
     /**

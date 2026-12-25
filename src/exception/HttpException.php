@@ -24,7 +24,7 @@ class HttpException extends \RuntimeException
         int $statusCode = 500,
         string $message = '',
         int $code = 0,
-        \Throwable $previous = null
+        ?\Throwable $previous = null
     ) {
         $this->statusCode = $statusCode;
         parent::__construct($message ?: $this->defaultMessage($statusCode), $code, $previous);

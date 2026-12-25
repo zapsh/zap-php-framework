@@ -40,8 +40,14 @@ class FileUpload
     /** @var array 允许的 MIME 类型 */
     protected array $allowedMimes = [];
 
-    /** @var int 最大文件大小（字节），0 = 不限制 */
-    protected int $maxSize = 0;
+    /** @var array 始终拒绝的可执行/脚本扩展名 */
+    protected array $blockedTypes = [
+        'php', 'phtml', 'php3', 'php4', 'php5', 'php7', 'php8', 'phar',
+        'pht', 'phps', 'inc', 'sh', 'bash', 'bat', 'cmd', 'com', 'exe', 'dll', 'cgi', 'pl', 'py', 'jsp', 'asp', 'aspx',
+    ];
+
+    /** @var int 最大文件大小（字节），默认 10MB，0 = 不限制 */
+    protected int $maxSize = 10485760;
 
     /** @var bool 是否自动重命名（避免覆盖） */
     protected bool $autoRename = true;
@@ -190,7 +196,7 @@ class FileUpload
         $this->validate($file, $key);
 
         $saveName = $this->resolveSaveName($file, $name);
-        $targetPath = rtrim($targetDir, '/\\') . DIRECTORY_SEPARATOR . $saveName . '.' . $file->getClientExtension();
+        $targetPath = rtrim($targetDir, '/\\') . DIRECTORY_SEPARATOR . $saveName . '.' . $this->safeExtension($file);
 
         if (!$file->move($targetPath)) {
             throw new FileUploadException(
@@ -246,7 +252,7 @@ class FileUpload
 
             $baseName = $name !== null ? "{$name}_{$index}" : null;
             $saveName = $this->resolveSaveName($file, $baseName);
-            $targetPath = $targetDir . DIRECTORY_SEPARATOR . $saveName . '.' . $file->getClientExtension();
+            $targetPath = $targetDir . DIRECTORY_SEPARATOR . $saveName . '.' . $this->safeExtension($file);
 
             if (!$file->move($targetPath)) {
                 throw new FileUploadException(
@@ -292,16 +298,21 @@ class FileUpload
             );
         }
 
-        // 检查扩展名
-        if (!empty($this->allowedTypes)) {
-            $ext = $file->getClientExtension();
-            if (!in_array($ext, $this->allowedTypes, true)) {
-                throw new FileUploadException(
-                    "不允许的文件类型 '{$ext}'，允许的类型: " . implode(', ', $this->allowedTypes) . "。",
-                    0,
-                    $field
-                );
-            }
+        // 检查扩展名（危险脚本扩展名始终拒绝，即便未设置白名单）
+        $ext = $this->safeExtension($file);
+        if ($ext === '' || in_array($ext, $this->blockedTypes, true)) {
+            throw new FileUploadException(
+                "不允许的文件类型 '{$ext}'。",
+                0,
+                $field
+            );
+        }
+        if (!empty($this->allowedTypes) && !in_array($ext, $this->allowedTypes, true)) {
+            throw new FileUploadException(
+                "不允许的文件类型 '{$ext}'，允许的类型: " . implode(', ', $this->allowedTypes) . "。",
+                0,
+                $field
+            );
         }
 
         // 检查 MIME 类型
@@ -320,13 +331,32 @@ class FileUpload
     // ───────────────────── 辅助方法 ─────────────────────
 
     /**
+     * 返回经净化的安全扩展名（仅字母数字，小写）。
+     */
+    protected function safeExtension(UploadedFile $file): string
+    {
+        return strtolower((string) preg_replace('/[^a-zA-Z0-9]/', '', $file->getClientExtension()));
+    }
+
+    /**
+     * 清理文件名中的路径分隔符与危险字符，防止路径穿越。
+     */
+    protected function sanitizeName(string $name): string
+    {
+        $name = basename(str_replace('\\', '/', $name));
+        $name = (string) preg_replace('/[^a-zA-Z0-9_\-\x{4e00}-\x{9fff}\x{3000}-\x{303f}\x{ff00}-\x{ffef}]/u', '_', $name);
+        return $name === '' || $name === '.' || $name === '..' ? 'file' : $name;
+    }
+
+    /**
      * 解析最终保存的文件名（不含扩展名）
      */
     protected function resolveSaveName(UploadedFile $file, ?string $suggestedName): string
     {
-        // 自定义回调优先
+        // 自定义回调优先，但返回值仍须净化，避免 '../' 穿越目标目录
         if ($this->nameCallback !== null) {
-            return call_user_func($this->nameCallback, $file, $suggestedName ?? $file->getClientOriginalName());
+            $custom = (string) call_user_func($this->nameCallback, $file, $suggestedName ?? $file->getClientOriginalName());
+            return $this->sanitizeName($custom);
         }
 
         $baseName = $suggestedName ?? pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);

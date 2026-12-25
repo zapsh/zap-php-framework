@@ -102,11 +102,31 @@ class Random
         }
 
         $charsLen = strlen($charset);
-        $result   = '';
-        $bytes    = random_bytes($length * 2); // 多取一些保证均匀性
+        if ($charsLen === 0) {
+            throw new \InvalidArgumentException('Character set must not be empty');
+        }
 
-        for ($i = 0; $i < $length; $i++) {
-            $result .= $charset[ord($bytes[$i]) % $charsLen];
+        if ($charsLen > 256) {
+            $result = '';
+            for ($i = 0; $i < $length; $i++) {
+                $result .= $charset[random_int(0, $charsLen - 1)];
+            }
+            return $result;
+        }
+
+        // 拒绝采样，避免取模偏差
+        $limit = intdiv(256, $charsLen) * $charsLen;
+        $result = '';
+        while (strlen($result) < $length) {
+            foreach (str_split(random_bytes($length * 2)) as $byte) {
+                $value = ord($byte);
+                if ($value < $limit) {
+                    $result .= $charset[$value % $charsLen];
+                    if (strlen($result) >= $length) {
+                        break;
+                    }
+                }
+            }
         }
 
         return $result;

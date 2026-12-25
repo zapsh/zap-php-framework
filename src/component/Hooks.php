@@ -64,7 +64,9 @@ class Hooks
 
     public function apply_filters($hookName,$value,...$args)
     {
-        foreach(($this->filter[$hookName] ?? []) as $filters){
+        $priorities = $this->filter[$hookName] ?? [];
+        ksort($priorities, SORT_NUMERIC);
+        foreach($priorities as $filters){
             foreach($filters as $filter){
                 array_unshift($args,$value);
                 if(is_callable($filter)){
@@ -85,7 +87,9 @@ class Hooks
 
     public function do_action($hookName,...$args)
     {
-        foreach(($this->action[$hookName] ?? []) as $actions){
+        $priorities = $this->action[$hookName] ?? [];
+        ksort($priorities, SORT_NUMERIC);
+        foreach($priorities as $actions){
             foreach($actions as $action){
                 if(is_callable($action)){
                     call_user_func_array($action,$args);
@@ -118,18 +122,10 @@ class Hooks
             unset($this->tags[$type][$hookName][$callback]);
             return true;
         }
-        foreach ($this->$type[$hookName][$priority] ?? [] as $filters){
-            foreach ($filters as $index => $filter){
-                if(is_callable($filter) && $callback === $filter){
-                    unset($this->$type[$hookName][$priority][$index]);
-                    return true;
-                }else if(is_string($filter)){
-                    unset($this->$type[$hookName][$priority][$index]);
-                    return true;
-                }else if($callback === $filter){
-                    unset($this->$type[$hookName][$priority][$index]);
-                    return true;
-                }
+        foreach ($this->$type[$hookName][$priority] ?? [] as $index => $filter){
+            if ($filter === $callback) {
+                unset($this->$type[$hookName][$priority][$index]);
+                return true;
             }
         }
         return false;

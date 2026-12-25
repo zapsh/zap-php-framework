@@ -167,7 +167,7 @@ class View
     public static function clearPaths(): void
     {
         static::$templatePaths = [];
-        static::$resolvedCache = [];
+        self::$resolvedCache = [];
     }
 
     /**
@@ -457,8 +457,8 @@ class View
         $template = static::normalizeName($template);
         $exts = $extensions ?? static::$extensions;
         $cacheKey = $template . '|' . implode(',', $exts);
-        if (array_key_exists($cacheKey, static::$resolvedCache)) {
-            return static::$resolvedCache[$cacheKey];
+        if (array_key_exists($cacheKey, self::$resolvedCache)) {
+            return self::$resolvedCache[$cacheKey];
         }
 
         $found = null;
@@ -472,7 +472,7 @@ class View
             }
         }
 
-        static::$resolvedCache[$cacheKey] = $found;
+        self::$resolvedCache[$cacheKey] = $found;
         return $found;
     }
 

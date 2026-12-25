@@ -27,6 +27,19 @@
 - `zap\fileupload\UploadedFile`、`zap\util\FileUtils`：移除 PHP 8.5 起弃用的 `finfo_close()`
 - 隐式可空参数改为显式声明（PHP 8.4 起弃用）：`Query::whereColumn()` / `orWhereColumn()` / `pluck()` / `update()`、`Pagination::buildLink()`、`ViewNotFoundException` / `NotFoundException` / `CurlException` 构造参数
 
+### 修复（安全与运行时）
+
+- `zap\db\ZPDO` / `zap\db\Query` / `zap\DB`：SQL 标识符按驱动转义、WHERE/HAVING 操作符与布尔连接符白名单、聚合与自增列名引用、安全绑定名，`execInsert()` 始终绑定参数
+- `zap\http\Response::isSameOrigin()`：严格校验协议/主机/端口，拒绝 `javascript:`、协议相对与控制字符
+- `zap\http\Response`：数组转 JSON 增加 `JSON_INVALID_UTF8_SUBSTITUTE` 并对编码失败提供兜底 JSON，避免异常 UTF-8 数据导致返回 200 空响应体使前端 JSON 解析失败
+- `zap\i18n\Language`：语言包名与路径白名单校验，阻止路径穿越
+- `zap\util\Str::token()` 改用 `random_bytes()`；`zap\crypto\Random::fromCharset()` 改用拒绝采样并修正 `str_split()` 遍历
+- `zap\fileupload\FileUpload`：默认 10MB 限制、禁用可执行/脚本扩展名、净化扩展名与文件名
+- `zap\validator\RuleFactory` / `Validator`：规则实例隔离、字段级 `bail` 不再跳过其他字段、通配符匹配不依赖 `fnmatch()`
+- `zap\App` / `Config` / `Hooks` / `ErrorHandler`：根路径自动探测、常量重复定义保护、钩子优先级排序与精确移除、致命错误日志与路径处理
+- `zap\db\ZPDO`：SQLite 连接优先使用 `Pdo\Sqlite` 避免 PHP 8.5 弃用告警；`HttpException` 显式可空参数
+- `zap\image\Image::$file` 可空、`zap\net\Curl` 改为组合 `Requests` 消除返回类型不兼容、`View` / `TwigViewRenderer` 私有静态属性改用 `self::`
+
 ### 注意
 
 - 升级后需重新生成自动加载：`composer update zapsh/zap-php-framework`（或 `composer dump-autoload`），否则 `autoload_files.php` 仍会尝试加载已删除的 `src/compat.php`

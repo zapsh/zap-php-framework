@@ -29,7 +29,12 @@ final class RouteNotFoundTest extends TestCase
         $route = $this->makeRoute('zap\\view\\View@thisActionDoesNotExist');
 
         $this->expectException(NotFoundException::class);
-        $route->invoke([]);
+        try {
+            $route->invoke([]);
+        } finally {
+            restore_error_handler();
+            restore_exception_handler();
+        }
     }
 
     public function testNonCallableHandlerThrowsNotFound(): void

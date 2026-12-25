@@ -32,14 +32,6 @@ parameters:
             path: src
 
         # ── 以下为待修复的存量问题，修复后应从清单中移除 ──
-        # App::$router 通过容器魔术属性访问，后续应显式声明
-        -
-            identifier: property.notFound
-            path: src/App.php
-        # DB::query() 的声明返回类型与 PDOStatement|false 不符，需要统一
-        -
-            identifier: return.type
-            path: src/DB.php
         # str() 助手依赖的 Str 链式实现尚未完成，字符串参数当前被丢弃
         -
             identifier: new.noConstructor

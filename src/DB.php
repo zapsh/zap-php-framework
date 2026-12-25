@@ -285,11 +285,7 @@ class DB
     public static function execInsert(string $query, array $params = [])
     {
         $conn = self::connection();
-        if (stripos(trim($query), 'INSERT') === 0) {
-            $conn->exec($conn->prepareSQL($query));
-            return $conn->lastInsertId();
-        }
-        $stm = $conn->prepare($query);
+        $stm  = $conn->prepare($query);
         $stm->execute($params);
         return $conn->lastInsertId();
     }
@@ -308,6 +304,9 @@ class DB
     public static function query(string $query, array $params = []): \zap\db\Statement
     {
         $stm = self::connection()->prepare($query);
+        if (!$stm instanceof \zap\db\Statement) {
+            throw new \RuntimeException('Failed to prepare SQL: ' . $query);
+        }
         $stm->execute($params);
         return $stm;
     }

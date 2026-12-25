@@ -179,6 +179,13 @@ class ErrorHandler
         }
 
         $this->clearOutputBuffer();
+        $this->logError(sprintf(
+            'Fatal %s: %s in %s:%d',
+            $this->errorTypeString($error['type']),
+            $error['message'],
+            $error['file'],
+            $error['line']
+        ));
 
         if (app()->isConsole()) {
             $this->consoleError(
@@ -475,7 +482,7 @@ class ErrorHandler
     protected function renderTraceFrame(int $index, array $frame): string
     {
         $call        = $this->formatTraceFrame($frame);
-        $displayPath = str_replace(['\\', $_SERVER['DOCUMENT_ROOT'] ?? '' . '/'], ['/', ''], $frame['file']);
+        $displayPath = $this->stripDocRoot($frame['file']);
         $inner       = $this->zapHighlightFile($frame['file'], (int) $frame['line'], '', '');
 
         $html  = '<details>';
@@ -734,7 +741,7 @@ class ErrorHandler
         }
 
         // 文件名
-        $displayPath = str_replace(['\\', $_SERVER['DOCUMENT_ROOT'] ?? '' . '/'], ['/', ''], $filename);
+        $displayPath = $this->stripDocRoot($filename);
         $html .= '<div style="
             padding: 6px 12px;
             color: #666;
@@ -892,10 +899,23 @@ class ErrorHandler
                 $frame['file'] ?? '[internal]',
                 isset($frame['line']) ? '(' . $frame['line'] . ')' : '',
                 $frame['function'] ?? '',
-                $frame['class'] ?? '' . ($frame['type'] ?? '') . ($frame['function'] ?? '')
+                ($frame['class'] ?? '') . ($frame['type'] ?? '') . ($frame['function'] ?? '')
             );
         }
         return array_slice($trace, 0, 50);
+    }
+
+    /**
+     * 将绝对路径转换为相对 DOCUMENT_ROOT 的展示路径。
+     */
+    protected function stripDocRoot(string $path): string
+    {
+        $path = str_replace('\\', '/', $path);
+        $docRoot = rtrim(str_replace('\\', '/', (string) ($_SERVER['DOCUMENT_ROOT'] ?? '')), '/');
+        if ($docRoot !== '' && ($path === $docRoot || str_starts_with($path, $docRoot . '/'))) {
+            return ltrim(substr($path, strlen($docRoot)), '/');
+        }
+        return ltrim($path, '/');
     }
 
     /**

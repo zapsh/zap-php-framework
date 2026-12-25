@@ -41,7 +41,8 @@ class Config
             return new static;
         }
 
-        $filename = ($configPath ?? config_path()) . "{$name}.php";
+        $dir = rtrim($configPath ?? config_path(), '/\\') . DIRECTORY_SEPARATOR;
+        $filename = $dir . "{$name}.php";
         if (is_file($filename)) {
             $data = include $filename;
             static::instance()->replace([$name => $data]);

@@ -9,7 +9,7 @@ use zap\exception\CurlException;
  *
  * 内部复用 Requests，保持原有的 get/post 签名。
  */
-class Curl extends Requests
+class Curl
 {
     /**
      * GET 请求（兼容旧签名）
@@ -23,7 +23,7 @@ class Curl extends Requests
      */
     public static function get($url, $params = [], $headers = [], $options = [])
     {
-        $response = parent::get($url, is_array($params) ? $params : [], $headers, $options);
+        $response = Requests::get($url, is_array($params) ? $params : [], $headers, $options);
         return $response->body();
     }
 
@@ -39,7 +39,7 @@ class Curl extends Requests
      */
     public static function post($url, $params = [], $headers = [], $options = [])
     {
-        $response = parent::post($url, $params, $headers, $options);
+        $response = Requests::post($url, $params, $headers, $options);
         return $response->body();
     }
 }

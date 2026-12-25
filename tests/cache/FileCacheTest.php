@@ -76,7 +76,6 @@ final class FileCacheTest extends TestCase
     private function cacheFile(string $key): string
     {
         $method = new ReflectionMethod($this->cache, 'getFilePath');
-        $method->setAccessible(true);
 
         $path = $method->invoke($this->cache, $key);
         @mkdir(dirname($path), 0755, true);

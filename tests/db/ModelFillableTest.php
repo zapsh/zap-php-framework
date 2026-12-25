@@ -61,7 +61,6 @@ final class ModelFillableTest extends TestCase
         $model = new FillableStub();
 
         $reflection = new ReflectionProperty(Model::class, $property);
-        $reflection->setAccessible(true);
         $reflection->setValue($model, $value);
 
         return $model;

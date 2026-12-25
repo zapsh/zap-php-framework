@@ -30,6 +30,8 @@ class App implements \ArrayAccess
 
     protected static ArrayObject $container;
 
+    public ?Router $router = null;
+
     public function __construct(string $basePath)
     {
         $basePath = rtrim(str_replace('\\', '/', $basePath), '/');
@@ -56,11 +58,32 @@ class App implements \ArrayAccess
     public static function instance(): App
     {
         if (!isset(static::$instance)) {
-            $root = realpath(dirname(__DIR__, 3)) ?: dirname(__DIR__, 3);
-            static::$instance = new App($root);
+            static::$instance = new App(static::detectRootPath());
         }
 
         return static::$instance;
+    }
+
+    /**
+     * 推断项目根路径：
+     * - Composer 安装时框架位于 project/vendor/zapsh/zap-php-framework/src，
+     *   向上查找含 vendor/autoload.php 的项目根；
+     * - 独立开发/直接引用时回退到上三级目录。
+     */
+    protected static function detectRootPath(): string
+    {
+        $dir = dirname(__DIR__);
+        for ($i = 0; $i < 6; $i++) {
+            if (is_file($dir . '/vendor/autoload.php')) {
+                return $dir;
+            }
+            $parent = dirname($dir);
+            if ($parent === $dir) {
+                break;
+            }
+            $dir = $parent;
+        }
+        return realpath(dirname(__DIR__, 3)) ?: dirname(__DIR__, 3);
     }
 
     /**
@@ -172,8 +195,8 @@ class App implements \ArrayAccess
 
         static::$container = new ArrayObject([], ArrayObject::ARRAY_AS_PROPS);
 
-        define('ROOT_PATH', $this->rootPath);
-        define('BASE_PATH', $this->basePath);
+        defined('ROOT_PATH') || define('ROOT_PATH', $this->rootPath);
+        defined('BASE_PATH') || define('BASE_PATH', $this->basePath);
     }
 
     // ========== 路由 ==========

@@ -169,10 +169,15 @@ class Validator
         $this->errors = [];
         $this->validData = [];
 
+        $bailedFields = [];
         foreach ($this->rules as $ruleName => $rule) {
             $r = RuleFactory::instance()->make($ruleName, $this);
 
             foreach ($rule as $field => $params) {
+                // 字段级 bail：仅跳过该字段的后续规则，不影响同规则的其他字段
+                if (isset($bailedFields[$field])) {
+                    continue;
+                }
                 $r->setParams($params);
 
                 // 隐式规则（如 Required）即使字段不存在也要执行
@@ -196,9 +201,9 @@ class Validator
 
                     // 字段级 bail：该字段后续规则跳过
                     if (in_array($field, $this->bailFields, true)) {
-                        continue 2;
+                        $bailedFields[$field] = true;
                     }
-                } else {
+                } elseif (!isset($this->errors[$field])) {
                     $this->validData[$field] = $value;
                 }
             }
@@ -253,8 +258,11 @@ class Validator
             if ($field === $pattern) {
                 return true;
             }
-            if (str_contains($pattern, '*') && fnmatch($pattern, $field)) {
-                return true;
+            if (str_contains($pattern, '*')) {
+                $regex = '/^' . str_replace('\*', '.*', preg_quote($pattern, '/')) . '$/';
+                if (preg_match($regex, $field)) {
+                    return true;
+                }
             }
         }
         return false;

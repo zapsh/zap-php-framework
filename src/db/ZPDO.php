@@ -46,10 +46,10 @@ class ZPDO
         ];
 
         if ($this->driver === 'mysql' || $this->driver === 'mariadb') {
-            $dbCharset = $config['charset'] ?? 'utf8';
-            $dbCollate = $config['collate'] ?? null;
+            $dbCharset = $this->sanitizeSqlName($config['charset'] ?? 'utf8');
+            $dbCollate = isset($config['collate']) ? $this->sanitizeSqlName($config['collate']) : '';
             $options[PDO::MYSQL_ATTR_INIT_COMMAND] =
-                "SET NAMES '{$dbCharset}' " . ($dbCollate ? " COLLATE '{$dbCollate}'" : '');
+                "SET NAMES '{$dbCharset}' " . ($dbCollate !== '' ? " COLLATE '{$dbCollate}'" : '');
         }
 
         $options += Arr::get($config, 'options', []);
@@ -60,7 +60,7 @@ class ZPDO
         // SQLite 注册 REGEXP 自定义函数（PHP 8.4+ 走 Pdo\Sqlite::createFunction）
         if ($this->driver === 'sqlite') {
             $regexp = function ($pattern, $subject) {
-                return preg_match("/{$pattern}/i", $subject);
+                return @preg_match('~' . str_replace('~', '\~', (string) $pattern) . '~i', (string) $subject);
             };
             if ($this->connection instanceof \Pdo\Sqlite) {
                 $this->connection->createFunction('REGEXP', $regexp, 2);
@@ -78,6 +78,9 @@ class ZPDO
      */
     protected function createConnection(string $dsn, ?string $username, ?string $password, ?array $options): PDO
     {
+        if ($this->driver === 'sqlite' && class_exists(\Pdo\Sqlite::class)) {
+            return new \Pdo\Sqlite($dsn, $username, $password, $options);
+        }
         return new PDO($dsn, $username, $password, $options);
     }
 
@@ -503,8 +506,9 @@ class ZPDO
             if ($value instanceof Expr) {
                 $placeholders[] = $this->quoteColumn($name) . '=' . $value->raw;
             } else {
-                $placeholders[] = $this->quoteColumn($name) . '=:' . $name;
-                $inputParams[$name] = $value;
+                $bind = $this->nextBind();
+                $placeholders[] = $this->quoteColumn($name) . '=:' . $bind;
+                $inputParams[$bind] = $value;
             }
         }
 
@@ -779,49 +783,57 @@ class ZPDO
 
     public function prepareSQL($sql): string
     {
-        if ($this->tablePrefix) {
-            return preg_replace_callback('/\{([\w\-\. ]+?)\}/', function ($matches) {
-                return $this->quoteTable($matches[1]);
-            }, $sql);
+        return preg_replace_callback('/\{([\w\-\. ]+?)\}/', function ($matches) {
+            return $this->quoteTable($matches[1]);
+        }, $sql);
+    }
+
+    /**
+     * 按驱动对单个 SQL 标识符加引号并转义内部引号字符。
+     */
+    protected function quoteIdentifier(string $name): string
+    {
+        $name = str_replace("\0", '', $name);
+        switch ($this->driver) {
+            case 'mysql':
+            case 'mariadb':
+                return '`' . str_replace('`', '``', $name) . '`';
+            case 'mssql':
+                return '[' . str_replace(']', ']]', $name) . ']';
+            case 'sqlite':
+            case 'pgsql':
+            case 'postgres':
+            case 'postgresql':
+            default:
+                return '"' . str_replace('"', '""', $name) . '"';
         }
-        return $sql;
+    }
+
+    /**
+     * 仅允许字符集/排序规则名中的安全字符。
+     */
+    protected function sanitizeSqlName($name): string
+    {
+        $name = (string) $name;
+        return preg_match('/^[a-zA-Z0-9_]+$/', $name) ? $name : '';
     }
 
     public function quoteColumn($columnName): string
     {
-        $colAlias = explode('.', $columnName);
-        if (count($colAlias) === 2) {
-            return $this->quoteColumn($colAlias[0]) . '.' . $this->quoteColumn($colAlias[1]);
+        $parts = explode('.', str_replace("\0", '', (string) $columnName));
+        $quoted = [];
+        foreach ($parts as $part) {
+            $quoted[] = $part === '*' ? '*' : $this->quoteIdentifier($part);
         }
-
-        switch ($this->driver) {
-            case 'mysql':
-            case 'mariadb':
-                return "`{$columnName}`";
-            case 'mssql':
-                return "[{$columnName}]";
-            case 'pgsql':
-                return '"' . $columnName . '"';
-            default:
-                return $columnName;
-        }
+        return implode('.', $quoted);
     }
 
     public function quoteTable($table): string
     {
-        $table = $this->tablePrefix . $table;
-
-        switch ($this->driver) {
-            case 'mysql':
-            case 'mariadb':
-                return '`' . $table . '`';
-            case 'mssql':
-                return "[{$table}]";
-            case 'pgsql':
-                return '"' . $table . '"';
-            default:
-                return $table;
-        }
+        $parts = explode('.', str_replace("\0", '', (string) $table));
+        $lastIndex = array_key_last($parts);
+        $parts[$lastIndex] = $this->tablePrefix . $parts[$lastIndex];
+        return implode('.', array_map(fn ($part) => $this->quoteIdentifier($part), $parts));
     }
 
     // ─── Info ──────────────────────────────────────────────────

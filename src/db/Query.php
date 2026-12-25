@@ -373,10 +373,10 @@ class Query
             [$second, $operator] = [$operator, '='];
         }
 
-        $col1 = $this->db ? $this->db->quoteColumn($first) : $first;
+        // 只在这里引用右列一次；左列由 _where() 统一引用，避免二次加引号
         $col2 = $this->db ? $this->db->quoteColumn($second) : $second;
 
-        return $this->_where([$col1 => [
+        return $this->_where([$first => [
             'operator' => $operator,
             'value'    => new Expr($col2),
             'boolean'  => $boolean,
@@ -457,9 +457,23 @@ class Query
                 ];
             }
 
-            $operator = strtoupper($condition['operator'] ?? '=');
+            $operator = strtoupper(trim((string) ($condition['operator'] ?? '=')));
             $value    = $condition['value'] ?? null;
-            $boolean  = $condition['boolean'] ?? 'AND';
+            $boolean  = strtoupper(trim((string) ($condition['boolean'] ?? 'AND')));
+
+            $allowedOperators = [
+                '=', '!=', '<>', '>', '>=', '<', '<=',
+                'LIKE', 'NOT LIKE', 'ILIKE', 'NOT ILIKE',
+                'REGEXP', 'NOT REGEXP', 'RLIKE',
+                'IN', 'NOT IN', 'BETWEEN', 'NOT BETWEEN',
+                'IS NULL', 'IS NOT NULL',
+            ];
+            if (!in_array($operator, $allowedOperators, true)) {
+                throw new \InvalidArgumentException("Unsupported SQL operator: {$operator}");
+            }
+            if ($boolean !== 'AND' && $boolean !== 'OR') {
+                throw new \InvalidArgumentException("Unsupported SQL boolean: {$boolean}");
+            }
 
             if ($this->db) {
                 // Support table prefix for table.column references
@@ -840,8 +854,9 @@ class Query
                 if ($param instanceof Expr) {
                     $this->fields[] = $this->db->quoteColumn($name) . '=' . $param->raw;
                 } else {
-                    $this->params[$name] = $param;
-                    $this->fields[] = $this->db->quoteColumn($name) . '=:' . $name;
+                    $bind = $this->nextBind('set');
+                    $this->params[$bind] = $param;
+                    $this->fields[] = $this->db->quoteColumn($name) . '=:' . $bind;
                 }
             }
         }
@@ -996,7 +1011,10 @@ class Query
         $sql = $clone->getSQL();
 
         // Build COUNT SQL manually
-        $select = 'SELECT COUNT(' . ($column !== '*' ? $column : '*') . ') AS _count';
+        $selectColumn = $column === '*'
+            ? '*'
+            : ($this->db ? $this->db->quoteColumn($column) : $column);
+        $select = 'SELECT COUNT(' . $selectColumn . ') AS _count';
         $fromPos = stripos($sql, 'FROM');
         $countSQL = $fromPos !== false ? $select . ' ' . substr($sql, $fromPos) : $select . ' ' . $sql;
 
@@ -1029,14 +1047,16 @@ class Query
 
     public function increment(string $column, int $amount = 1, array $extra = []): int
     {
-        $extra[$column] = new Expr($column . ' + ' . $amount);
+        $quoted = $this->db ? $this->db->quoteColumn($column) : $column;
+        $extra[$column] = new Expr($quoted . ' + ' . $amount);
         $this->type = 'update';
         return $this->updateQuery($extra);
     }
 
     public function decrement(string $column, int $amount = 1, array $extra = []): int
     {
-        $extra[$column] = new Expr($column . ' - ' . $amount);
+        $quoted = $this->db ? $this->db->quoteColumn($column) : $column;
+        $extra[$column] = new Expr($quoted . ' - ' . $amount);
         $this->type = 'update';
         return $this->updateQuery($extra);
     }
@@ -1131,7 +1151,10 @@ class Query
         $clone->type = 'select';
         $sql = $clone->getSQL();
 
-        $selectExpr = "SELECT {$function}({$column}) AS _aggregate";
+        $quotedColumn = $column === '*'
+            ? '*'
+            : ($this->db ? $this->db->quoteColumn($column) : $column);
+        $selectExpr = "SELECT {$function}({$quotedColumn}) AS _aggregate";
         $fromPos = stripos($sql, 'FROM');
         $aggSQL = $fromPos !== false ? $selectExpr . ' ' . substr($sql, $fromPos) : $selectExpr . ' ' . $sql;
 
@@ -1212,6 +1235,7 @@ class Query
                     . $this->prepareJoinString()
                     . $this->prepareWhereString()
                     . $this->prepareGroupByString()
+                    . $this->prepareHavingString()
                     . $this->prepareOrderString()
                     . $this->prepareLimitString()
                     . $this->prepareUnionString();
@@ -1407,14 +1431,25 @@ class Query
             return '';
         }
 
+        $allowedOperators = ['=', '!=', '<>', '>', '>=', '<', '<=', 'LIKE', 'NOT LIKE', 'IN', 'NOT IN', 'BETWEEN', 'NOT BETWEEN'];
         $clauses = [];
         foreach ($this->havings as $i => $having) {
             $bool = strtoupper($having['boolean'] ?? 'AND');
-            $prefix = ($i === 0) ? '' : " {$bool} ";
-            $clauses[] = $prefix . $having['column'] . ' ' . $having['operator'] . ' ?';
-            // For having, we add params as positional
-            $this->params['_hav' . $i] = $having['value'];
-            $clauses[count($clauses) - 1] = $prefix . $having['column'] . ' ' . $having['operator'] . ' :_hav' . $i;
+            if ($bool !== 'AND' && $bool !== 'OR') {
+                throw new \InvalidArgumentException("Unsupported SQL boolean: {$bool}");
+            }
+            $operator = strtoupper(trim((string) ($having['operator'] ?? '=')));
+            if (!in_array($operator, $allowedOperators, true)) {
+                throw new \InvalidArgumentException("Unsupported SQL operator: {$operator}");
+            }
+            $column = trim((string) $having['column']);
+            // 聚合表达式（如 COUNT(*)）保持原样，普通列名按驱动引用
+            if (preg_match('/^[a-zA-Z_][a-zA-Z0-9_.]*$/', $column) && $this->db) {
+                $column = $this->db->quoteColumn($column);
+            }
+            $bind = '_hav' . $i;
+            $this->params[$bind] = $having['value'];
+            $clauses[] = ($i === 0 ? '' : " {$bool} ") . $column . ' ' . $operator . ' :' . $bind;
         }
 
         return ' HAVING ' . implode('', $clauses);

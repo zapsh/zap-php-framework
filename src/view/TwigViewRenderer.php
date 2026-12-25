@@ -103,11 +103,11 @@ class TwigViewRenderer extends ViewRenderer
     private function getTemplateName(string $fullPath): string
     {
         $fullPath = str_replace('\\', '/', $fullPath);
-        if (isset(static::$nameCache[$fullPath])) {
-            return static::$nameCache[$fullPath];
+        if (isset(self::$nameCache[$fullPath])) {
+            return self::$nameCache[$fullPath];
         }
         $name = $this->resolveTemplateName($fullPath);
-        static::$nameCache[$fullPath] = $name;
+        self::$nameCache[$fullPath] = $name;
         return $name;
     }
 

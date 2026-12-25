@@ -4,8 +4,8 @@ namespace zap\image;
 
 class Image
 {
-    /** @var string 原始文件路径 */
-    private $file;
+    /** @var string|null 原始文件路径（由 GD 资源创建时为 null） */
+    private ?string $file = null;
 
     /** @var \GdImage|null GD 图像资源（PHP 8 起为对象），销毁后为 null */
     private $image;

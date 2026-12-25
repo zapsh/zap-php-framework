@@ -23,7 +23,7 @@ class Str
 
     public static function token(): string
     {
-        return md5(str_shuffle(chr(mt_rand(32, 126)) . uniqid() . microtime(true)));
+        return bin2hex(random_bytes(16));
     }
 
     public static function slug(string $title, string $separator = '-'): string
